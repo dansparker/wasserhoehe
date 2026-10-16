@@ -1,6 +1,8 @@
 # In configuration.yaml unter "mqtt:" einfuegen.
 # "brunnen" = Friendly Name des PTVO-Geraets in Zigbee2MQTT.
 # Die Firmware sendet: L=<Pegel mm>;D=<Distanz mm>;S=<Status>;T=<Temperatur C>
+# Nachrichten ohne Telegramm (action leer/null, nur linkquality) behalten den alten Wert.
+# Kommt 15 min nichts (Heartbeat 5 min), wird der Sensor "nicht verfuegbar".
 sensor:
   - name: "Brunnen Wasserhoehe"
     unique_id: brunnen_wasserhoehe
@@ -8,25 +10,25 @@ sensor:
     unit_of_measurement: "cm"
     device_class: distance
     state_class: measurement
+    expire_after: 900
     value_template: >-
-      {% set a = value_json.action | default('') %}
-      {% if a.startswith('L=') and 'S=0' in a %}
-        {{ (a.split(';')[0][2:] | int / 10) | round(1) }}
-      {% elif a.startswith('L=') %}
-        unavailable
+      {% set a = value_json.action | default('', true) | string %}
+      {% if a.startswith('L=') %}
+        {{ (a.split(';')[0][2:] | int / 10) | round(1) if ';S=0;' in a else None }}
       {% else %}
-        {{ this.state }}
+        {{ this.state if this.state not in ['unknown', 'unavailable'] else None }}
       {% endif %}
 
   - name: "Brunnen Sensorstatus"
     unique_id: brunnen_status
     state_topic: "zigbee2mqtt/brunnen"
+    expire_after: 900
     value_template: >-
-      {% set a = value_json.action | default('') %}
-      {% if a.startswith('L=') %}
-        {{ {'0': 'OK', '1': 'kein Echo', '2': 'instabil'}[a.split('S=')[1].split(';')[0] | trim] | default('unbekannt') }}
+      {% set a = value_json.action | default('', true) | string %}
+      {% if a.startswith('L=') and ';S=' in a %}
+        {{ {'0': 'OK', '1': 'kein Echo', '2': 'instabil'}[a.split(';S=')[1].split(';')[0] | trim] | default('unbekannt') }}
       {% else %}
-        {{ this.state }}
+        {{ this.state if this.state not in ['unknown', 'unavailable'] else None }}
       {% endif %}
 
   - name: "Brunnen Schachttemperatur"
@@ -35,10 +37,11 @@ sensor:
     unit_of_measurement: "°C"
     device_class: temperature
     state_class: measurement
+    expire_after: 900
     value_template: >-
-      {% set a = value_json.action | default('') %}
-      {% if 'T=' in a %}
-        {{ a.split('T=')[1] | trim | int }}
+      {% set a = value_json.action | default('', true) | string %}
+      {% if a.startswith('L=') and ';T=' in a %}
+        {{ a.split(';T=')[1] | trim | int }}
       {% else %}
-        {{ this.state }}
+        {{ this.state if this.state not in ['unknown', 'unavailable'] else None }}
       {% endif %}

@@ -107,14 +107,25 @@ Für eine eigene Z-Stack-Firmware bräuchte man den kostenpflichtigen IAR-8051-C
 
 ## Tests
 
-Die Messlogik ([level.c](firmware/src/level.c)) hängt nicht von der Hardware ab und wird am PC getestet:
+Alle Tests laufen bei jedem Push automatisch per [GitHub Actions](.github/workflows/test.yml). Lokal:
 
 ```bash
 cd test
-python -m ziglang cc -I../firmware/src test_level.c ../firmware/src/level.c -o t.exe && ./t.exe
+python -m ziglang cc -fsanitize=undefined -I../firmware/src test_level.c ../firmware/src/level.c -o t.exe && ./t.exe
+python -m ziglang cc -fsanitize=undefined -I../firmware/src test_fuzz.c ../firmware/src/level.c -o f.exe && ./f.exe
+python test_homeassistant.py
+python test_gehaeuse.py
 ```
 
-Getestet werden Umrechnung, DS18B20-Dekodierung (CRC, negative Werte, 85-°C-Einschaltwert, offener oder kurzgeschlossener Bus), Temperatureinfluss, Ausreißer (Wandecho, Timeout, Blindzone), kein Echo, starke Streuung, leerer Schacht, Array-Überlauf, Sendelogik (Delta, Heartbeat, Fehlerentprellung), Zähler-Überlauf nach 49 Tagen und das Telegramm-Format.
+| Test | Prüft |
+|---|---|
+| [test_level.c](test/test_level.c) | Umrechnung, Temperatureinfluss, DS18B20 (CRC, negative Werte, 85-°C-Einschaltwert, offener/kurzgeschlossener Bus), Ausreißer (Wandecho, Timeout, Blindzone), kein Echo, Streuung, leerer Schacht, Array-Überlauf, Sendelogik, Zähler-Überlauf nach 49 Tagen, Telegramm-Format |
+| [test_fuzz.c](test/test_fuzz.c) | 200 000 Zufallsmessungen mit UB-Sanitizer: Ergebnis immer plausibel, kein Pufferüberlauf; 10 Tage Betrieb simuliert (≈ 12 Meldungen/h, Heartbeat-Lücke ≤ 5 min + 20 s) |
+| [test_homeassistant.py](test/test_homeassistant.py) | Templates gegen echte Zigbee2MQTT-Nachrichten, auch `action: null`, leere Nachrichten und Fehlerstatus |
+| [test_gehaeuse.py](test/test_gehaeuse.py) | Virtuelle Montage: Muttern der Kabelverschraubungen und der SMA-Buchse, Platinen, Deckel – keine Überschneidungen |
+| Firmware-Build | kompiliert ohne Warnungen (`-Wall -Wextra`) |
+
+Nicht automatisch testbar sind die Hardware-Timings (Ultraschall, 1-Wire) und die Zigbee-Strecke. Für die Inbetriebnahme: Die LED an PC13 leuchtet bei jeder Messung kurz auf. Zum Mitlesen kommt ein USB-Seriell-Adapter an PA9 (9600 Baud), dort erscheint alle paar Minuten eine Zeile wie `L=1800;D=1200;S=0;T=9`.
 
 ## Bekannte Schwachstellen und Gegenmaßnahmen
 

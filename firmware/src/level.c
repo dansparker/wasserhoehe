@@ -42,7 +42,7 @@ level_meas_t level_evaluate(const level_cfg_t *cfg, const uint16_t *echo_us, uin
     uint32_t sum = 0;
     uint8_t cnt = 0;
     for (uint8_t i = 0; i < k; i++) {
-        uint16_t diff = d[i] > med ? d[i] - med : med - d[i];
+        uint16_t diff = (uint16_t)(d[i] > med ? d[i] - med : med - d[i]);
         if (diff <= cfg->window_mm) { sum += d[i]; cnt++; }
     }
     m.valid = cnt;
@@ -69,8 +69,8 @@ int report_should_send(report_state_t *rs, level_meas_t *m, uint32_t now_ms,
             || (uint32_t)(now_ms - rs->last_ms) >= heartbeat_ms;
 
     if (!send && m->status == ST_OK) {
-        uint16_t diff = m->level_mm > rs->last_level ? m->level_mm - rs->last_level
-                                                     : rs->last_level - m->level_mm;
+        uint16_t diff = (uint16_t)(m->level_mm > rs->last_level ? m->level_mm - rs->last_level
+                                                     : rs->last_level - m->level_mm);
         send = diff >= delta_mm;
     }
     if (send) {

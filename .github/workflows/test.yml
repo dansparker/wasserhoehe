@@ -1,0 +1,25 @@
+name: Tests
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install platformio manifold3d numpy jinja2 pyyaml
+      - name: Messlogik (Unit- und Zufallstests mit UBSan)
+        working-directory: test
+        run: |
+          for t in test_level test_fuzz; do
+            gcc -std=c11 -Wall -Wextra -fsanitize=undefined -fno-sanitize-recover=all \
+                -I../firmware/src $t.c ../firmware/src/level.c -o $t && ./$t
+          done
+      - name: Firmware bauen
+        working-directory: firmware
+        run: pio run
+      - name: Home-Assistant-Templates
+        run: python test/test_homeassistant.py
+      - name: Gehaeuse-Kollisionen
+        run: python test/test_gehaeuse.py
