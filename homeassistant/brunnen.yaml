@@ -1,47 +1,81 @@
-# In configuration.yaml unter "mqtt:" einfuegen.
+# Home-Assistant-Paket fuer den Brunnen-Sensor.
+#
+# Einbinden in configuration.yaml:
+#   homeassistant:
+#     packages:
+#       brunnen: !include brunnen.yaml
+#
 # "brunnen" = Friendly Name des PTVO-Geraets in Zigbee2MQTT.
-# Die Firmware sendet: L=<Pegel mm>;D=<Distanz mm>;S=<Status>;T=<Temperatur C>
-# Nachrichten ohne Telegramm (action leer/null, nur linkquality) behalten den alten Wert.
-# Kommt 15 min nichts (Heartbeat 5 min), wird der Sensor "nicht verfuegbar".
-sensor:
-  - name: "Brunnen Wasserhoehe"
-    unique_id: brunnen_wasserhoehe
-    state_topic: "zigbee2mqtt/brunnen"
+# Die Firmware sendet: D=<Distanz mm>;S=<Status>;T=<Temperatur C>
+# Die Montagehoehe (Sensorflaeche bis Schachtboden) wird in Home Assistant
+# eingestellt, die Wasserhoehe daraus berechnet.
+
+input_number:
+  brunnen_montagehoehe:
+    name: "Brunnen Montagehöhe"
+    min: 30
+    max: 450
+    step: 0.5
     unit_of_measurement: "cm"
-    device_class: distance
-    state_class: measurement
-    expire_after: 900
-    value_template: >-
-      {% set a = value_json.action | default('', true) | string %}
-      {% if a.startswith('L=') %}
-        {{ (a.split(';')[0][2:] | int / 10) | round(1) if ';S=0;' in a else None }}
-      {% else %}
-        {{ this.state if this.state not in ['unknown', 'unavailable'] else None }}
-      {% endif %}
+    mode: box
+    icon: mdi:arrow-expand-vertical
 
-  - name: "Brunnen Sensorstatus"
-    unique_id: brunnen_status
-    state_topic: "zigbee2mqtt/brunnen"
-    expire_after: 900
-    value_template: >-
-      {% set a = value_json.action | default('', true) | string %}
-      {% if a.startswith('L=') and ';S=' in a %}
-        {{ {'0': 'OK', '1': 'kein Echo', '2': 'instabil'}[a.split(';S=')[1].split(';')[0] | trim] | default('unbekannt') }}
-      {% else %}
-        {{ this.state if this.state not in ['unknown', 'unavailable'] else None }}
-      {% endif %}
+mqtt:
+  sensor:
+    # Nachrichten ohne Telegramm (action leer/null, nur linkquality) behalten den alten Wert.
+    # Kommt 15 min nichts (Heartbeat 5 min), wird der Sensor "nicht verfuegbar".
+    - name: "Brunnen Distanz"
+      unique_id: brunnen_distanz
+      state_topic: "zigbee2mqtt/brunnen"
+      unit_of_measurement: "cm"
+      device_class: distance
+      state_class: measurement
+      expire_after: 900
+      value_template: >-
+        {% set a = value_json.action | default('', true) | string %}
+        {% if a.startswith('D=') %}
+          {{ (a.split(';')[0][2:] | int / 10) | round(1) if ';S=0;' in a else None }}
+        {% else %}
+          {{ this.state if this.state not in ['unknown', 'unavailable'] else None }}
+        {% endif %}
 
-  - name: "Brunnen Schachttemperatur"
-    unique_id: brunnen_temperatur
-    state_topic: "zigbee2mqtt/brunnen"
-    unit_of_measurement: "°C"
-    device_class: temperature
-    state_class: measurement
-    expire_after: 900
-    value_template: >-
-      {% set a = value_json.action | default('', true) | string %}
-      {% if a.startswith('L=') and ';T=' in a %}
-        {{ a.split(';T=')[1] | trim | int }}
-      {% else %}
-        {{ this.state if this.state not in ['unknown', 'unavailable'] else None }}
-      {% endif %}
+    - name: "Brunnen Sensorstatus"
+      unique_id: brunnen_status
+      state_topic: "zigbee2mqtt/brunnen"
+      expire_after: 900
+      value_template: >-
+        {% set a = value_json.action | default('', true) | string %}
+        {% if a.startswith('D=') and ';S=' in a %}
+          {{ {'0': 'OK', '1': 'kein Echo', '2': 'instabil'}[a.split(';S=')[1].split(';')[0] | trim] | default('unbekannt') }}
+        {% else %}
+          {{ this.state if this.state not in ['unknown', 'unavailable'] else None }}
+        {% endif %}
+
+    - name: "Brunnen Schachttemperatur"
+      unique_id: brunnen_temperatur
+      state_topic: "zigbee2mqtt/brunnen"
+      unit_of_measurement: "°C"
+      device_class: temperature
+      state_class: measurement
+      expire_after: 900
+      value_template: >-
+        {% set a = value_json.action | default('', true) | string %}
+        {% if a.startswith('D=') and ';T=' in a %}
+          {{ a.split(';T=')[1] | trim | int }}
+        {% else %}
+          {{ this.state if this.state not in ['unknown', 'unavailable'] else None }}
+        {% endif %}
+
+template:
+  - sensor:
+      - name: "Brunnen Wasserhöhe"
+        unique_id: brunnen_wasserhoehe
+        unit_of_measurement: "cm"
+        device_class: distance
+        state_class: measurement
+        icon: mdi:waves-arrow-up
+        availability: >-
+          {{ has_value('sensor.brunnen_distanz') and has_value('input_number.brunnen_montagehoehe') }}
+        state: >-
+          {{ [ (states('input_number.brunnen_montagehoehe') | float(0)
+               - states('sensor.brunnen_distanz') | float(0)) | round(1), 0 ] | max }}

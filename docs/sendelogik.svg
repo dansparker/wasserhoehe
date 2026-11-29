@@ -19,6 +19,6 @@
 <text class="ts" x="397" y="257" dominant-baseline="central">ja</text>
 <path d="M530 208 L590 208 L590 278" class="arr" marker-end="url(#arrow)"/>
 <text class="ts" x="560" y="198" text-anchor="middle" dominant-baseline="central">nein</text>
-<g class="c-teal"><rect x="270" y="280" width="230" height="56" rx="8" stroke-width="0.5"/><text class="th" x="385" y="298" text-anchor="middle" dominant-baseline="central">UART → CC2530 → Zigbee</text><text class="ts" x="385" y="318" text-anchor="middle" dominant-baseline="central">L=1800;D=1200;S=0;T=9</text></g>
+<g class="c-teal"><rect x="270" y="280" width="230" height="56" rx="8" stroke-width="0.5"/><text class="th" x="385" y="298" text-anchor="middle" dominant-baseline="central">UART → CC2530 → Zigbee</text><text class="ts" x="385" y="318" text-anchor="middle" dominant-baseline="central">D=1200;S=0;T=9</text></g>
 <g class="c-gray"><rect x="540" y="280" width="100" height="44" rx="8" stroke-width="0.5"/><text class="th" x="590" y="302" text-anchor="middle" dominant-baseline="central">Warten</text></g>
 </svg>

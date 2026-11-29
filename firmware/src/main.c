@@ -10,7 +10,7 @@
 #include "level.h"
 
 /* ---------- Konfiguration ------------------------------------------ */
-#define MOUNT_MM        3000u    /* Sensorflaeche ueber Schachtboden  */
+#define MAX_MM          4500u    /* Reichweite JSN-SR04T              */
 #define TEMP_DEFAULT_C  10       /* ohne DS18B20 / bei Lesefehler     */
 #define TEMP_KEEP       6        /* letzten DS18B20-Wert so oft halten */
 #define SAMPLES         9        /* Pings pro Messung                 */
@@ -204,9 +204,8 @@ static void uart_puts(const char *s)
 int main(void)
 {
     static level_cfg_t cfg = {
-        .mount_mm  = MOUNT_MM,
         .min_mm    = 250,
-        .max_mm    = MOUNT_MM + 200,   /* Toleranz fuer Temperaturfehler */
+        .max_mm    = MAX_MM,
         .window_mm = 30,
         .min_valid = SAMPLES / 2 + 1,
         .temp_c    = TEMP_DEFAULT_C,

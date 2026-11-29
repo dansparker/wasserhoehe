@@ -23,7 +23,7 @@ static void sort_u16(uint16_t *a, uint8_t n)
 
 level_meas_t level_evaluate(const level_cfg_t *cfg, const uint16_t *echo_us, uint8_t n)
 {
-    level_meas_t m = { 0, 0, ST_NO_ECHO, 0 };
+    level_meas_t m = { 0, ST_NO_ECHO, 0 };
     uint16_t d[MAX_SAMPLES];
     uint8_t k = 0;
 
@@ -49,7 +49,6 @@ level_meas_t level_evaluate(const level_cfg_t *cfg, const uint16_t *echo_us, uin
     if (cnt < cfg->min_valid) { m.status = ST_UNSTABLE; return m; }
 
     m.dist_mm  = (uint16_t)((sum + cnt / 2) / cnt);
-    m.level_mm = m.dist_mm >= cfg->mount_mm ? 0 : (uint16_t)(cfg->mount_mm - m.dist_mm);
     m.status   = ST_OK;
     return m;
 }
@@ -69,15 +68,15 @@ int report_should_send(report_state_t *rs, level_meas_t *m, uint32_t now_ms,
             || (uint32_t)(now_ms - rs->last_ms) >= heartbeat_ms;
 
     if (!send && m->status == ST_OK) {
-        uint16_t diff = (uint16_t)(m->level_mm > rs->last_level ? m->level_mm - rs->last_level
-                                                     : rs->last_level - m->level_mm);
+        uint16_t diff = (uint16_t)(m->dist_mm > rs->last_dist ? m->dist_mm - rs->last_dist
+                                                     : rs->last_dist - m->dist_mm);
         send = diff >= delta_mm;
     }
     if (send) {
         rs->has_sent    = 1;
         rs->last_status = m->status;
         rs->last_ms     = now_ms;
-        if (m->status == ST_OK) rs->last_level = m->level_mm;
+        if (m->status == ST_OK) rs->last_dist = m->dist_mm;
     }
     return send;
 }
@@ -94,8 +93,7 @@ static char *put_u(char *p, uint32_t v)
 int level_format(char *buf, const level_meas_t *m, int8_t temp_c)
 {
     char *p = buf;
-    *p++ = 'L'; *p++ = '='; p = put_u(p, m->level_mm);
-    *p++ = ';'; *p++ = 'D'; *p++ = '='; p = put_u(p, m->dist_mm);
+    *p++ = 'D'; *p++ = '='; p = put_u(p, m->dist_mm);
     *p++ = ';'; *p++ = 'S'; *p++ = '='; p = put_u(p, m->status);
     *p++ = ';'; *p++ = 'T'; *p++ = '=';
     if (temp_c < 0) { *p++ = '-'; p = put_u(p, (uint32_t)(-(int32_t)temp_c)); }

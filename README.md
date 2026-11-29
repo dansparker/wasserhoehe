@@ -36,7 +36,7 @@ PC13 (Onboard-LED) leuchtet während einer Messung.
 - Elektronik in einer Box **oben** am Schachtdeckel, nur der wasserdichte Schallkopf hängt im Schacht (Kabel 2,5 m).
 - Schallkopf **senkrecht und mittig** ausrichten, Abstand zu Wänden, Leitern und Rohren: Der Schallkegel ist breit (≈ 45–75°), Wandechos sind der häufigste Messfehler.
 - Den DS18B20 neben dem Schallkopf **in der Schachtluft** aufhängen, nicht in der Box und nicht im Wasser.
-- `MOUNT_MM` in [main.c](firmware/src/main.c) = Abstand von der Schallkopf-Fläche zum Schachtboden.
+- Die **Montagehöhe** (Schallkopf-Fläche bis Schachtboden) wird in Home Assistant eingestellt, nicht in der Firmware (siehe unten).
 - Die Antenne bzw. den CC2530 nicht unter einem Metall- oder Betondeckel einbauen, sonst kommt kaum Funk durch.
 
 ## Gehäuse (3D-Druck)
@@ -80,7 +80,7 @@ Gesendet wird nur, wenn sich etwas ändert oder das Heartbeat-Intervall abgelauf
 
 Das ergibt im Ruhezustand ca. 12 Nachrichten pro Stunde. Weil das Gerät am Netzteil hängt, läuft der CC2530 als **Router** und verstärkt damit auch das Zigbee-Netz.
 
-Telegramm (ASCII): `L=1800;D=1200;S=0;T=9` – Pegel in mm, Distanz in mm, Status (0 = OK, 1 = kein Echo, 2 = instabil), verwendete Temperatur in °C.
+Telegramm (ASCII): `D=1200;S=0;T=9` – Distanz Sensor → Wasser in mm, Status (0 = OK, 1 = kein Echo, 2 = instabil), verwendete Temperatur in °C. Die Firmware kennt die Schachttiefe nicht; sie misst nur Abstände bis 4,5 m (Reichweite des Sensors).
 
 **Temperatur:** Ist ein DS18B20 angeschlossen, startet bei jeder Messung eine Wandlung, die parallel zu den Pings läuft. Fehlt der Sensor, rechnet die Firmware mit `TEMP_DEFAULT_C` = 10 °C. Einzelne Lesefehler überbrückt der letzte gültige Wert (bis 1 min). Fehlerhafte Werte werden verworfen: CRC-Fehler, der 85-°C-Einschaltwert und alles außerhalb von −40…60 °C.
 
@@ -103,7 +103,19 @@ Für eine eigene Z-Stack-Firmware bräuchte man den kostenpflichtigen IAR-8051-C
 2. Einstellungen: Board **CC2530**, Device type **Router**, Output **UART** mit 9600 Baud. Die Pins (Standard RX = P0.2, TX = P0.3) im Konfigurator kontrollieren.
 3. Die Firmware mit einem CC-Debugger (oder einem Arduino oder ESP mit CCLib) flashen.
 4. In Zigbee2MQTT „Permit join“ aktivieren und das Gerät in **brunnen** umbenennen. Die per UART empfangenen Zeilen kommen als `action` an.
-5. Den Inhalt von [homeassistant/brunnen.yaml](homeassistant/brunnen.yaml) in die Home-Assistant-Konfiguration übernehmen.
+5. [homeassistant/brunnen.yaml](homeassistant/brunnen.yaml) in den Home-Assistant-Konfigurationsordner kopieren und als Paket einbinden:
+   ```yaml
+   homeassistant:
+     packages:
+       brunnen: !include brunnen.yaml
+   ```
+6. Nach dem Neustart gibt es die Entitäten **Brunnen Distanz**, **Brunnen Wasserhöhe**, **Brunnen Sensorstatus**, **Brunnen Schachttemperatur** und das Eingabefeld **Brunnen Montagehöhe**.
+
+### Montagehöhe einstellen
+
+Im Eingabefeld *Brunnen Montagehöhe* den Abstand von der Schallkopf-Fläche bis zum Schachtboden in cm eintragen. Der Wert bleibt über Neustarts erhalten. Die Wasserhöhe rechnet Home Assistant: `Wasserhöhe = Montagehöhe − Distanz` (nie negativ).
+
+Wenn der Boden schlecht erreichbar ist, geht es auch mit einer Peilung: Wasserstand einmal mit einem Peilstab oder Lot messen, dann gilt `Montagehöhe = angezeigte Distanz + gemessener Wasserstand`. Ändert sich die Montage, nur das Feld anpassen – die Firmware bleibt unverändert.
 
 ## Tests
 
@@ -119,13 +131,13 @@ python test_gehaeuse.py
 
 | Test | Prüft |
 |---|---|
-| [test_level.c](test/test_level.c) | Umrechnung, Temperatureinfluss, DS18B20 (CRC, negative Werte, 85-°C-Einschaltwert, offener/kurzgeschlossener Bus), Ausreißer (Wandecho, Timeout, Blindzone), kein Echo, Streuung, leerer Schacht, Array-Überlauf, Sendelogik, Zähler-Überlauf nach 49 Tagen, Telegramm-Format |
+| [test_level.c](test/test_level.c) | Umrechnung, Temperatureinfluss, DS18B20 (CRC, negative Werte, 85-°C-Einschaltwert, offener/kurzgeschlossener Bus), Ausreißer (Wandecho, Timeout, Blindzone), kein Echo, Streuung, Reichweitengrenze 4,5 m, Array-Überlauf, Sendelogik, Zähler-Überlauf nach 49 Tagen, Telegramm-Format |
 | [test_fuzz.c](test/test_fuzz.c) | 200 000 Zufallsmessungen mit UB-Sanitizer: Ergebnis immer plausibel, kein Pufferüberlauf; 10 Tage Betrieb simuliert (≈ 12 Meldungen/h, Heartbeat-Lücke ≤ 5 min + 20 s) |
-| [test_homeassistant.py](test/test_homeassistant.py) | Templates gegen echte Zigbee2MQTT-Nachrichten, auch `action: null`, leere Nachrichten und Fehlerstatus |
+| [test_homeassistant.py](test/test_homeassistant.py) | Templates gegen echte Zigbee2MQTT-Nachrichten (auch `action: null`, leere Nachrichten, Fehlerstatus) und die berechnete Wasserhöhe (Montagehöhe − Distanz, nie negativ, bei Sensorfehler nicht verfügbar) |
 | [test_gehaeuse.py](test/test_gehaeuse.py) | Virtuelle Montage: Muttern der Kabelverschraubungen und der SMA-Buchse, Platinen, Deckel – keine Überschneidungen |
 | Firmware-Build | kompiliert ohne Warnungen (`-Wall -Wextra`) |
 
-Nicht automatisch testbar sind die Hardware-Timings (Ultraschall, 1-Wire) und die Zigbee-Strecke. Für die Inbetriebnahme: Die LED an PC13 leuchtet bei jeder Messung kurz auf. Zum Mitlesen kommt ein USB-Seriell-Adapter an PA9 (9600 Baud), dort erscheint alle paar Minuten eine Zeile wie `L=1800;D=1200;S=0;T=9`.
+Nicht automatisch testbar sind die Hardware-Timings (Ultraschall, 1-Wire) und die Zigbee-Strecke. Für die Inbetriebnahme: Die LED an PC13 leuchtet bei jeder Messung kurz auf. Zum Mitlesen kommt ein USB-Seriell-Adapter an PA9 (9600 Baud), dort erscheint alle paar Minuten eine Zeile wie `D=1200;S=0;T=9`.
 
 ## Bekannte Schwachstellen und Gegenmaßnahmen
 

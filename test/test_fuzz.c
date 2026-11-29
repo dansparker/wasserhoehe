@@ -9,7 +9,7 @@ static uint32_t rnd(void) { seed = seed * 1103515245u + 12345u; return seed >> 8
 int main(void)
 {
     int fails = 0;
-    const level_cfg_t cfg = { 3000, 250, 3200, 30, 5, 10 };
+    const level_cfg_t cfg = { 250, 4500, 30, 5, 10 };
 
     for (int run = 0; run < 200000; run++) {
         uint16_t s[16];
@@ -29,9 +29,7 @@ int main(void)
         if (m.status == ST_OK) {
             if (m.valid < cfg.min_valid || m.valid > n)               { printf("valid\n"); fails++; }
             if (m.dist_mm < cfg.min_mm || m.dist_mm > cfg.max_mm)    { printf("dist %u\n", m.dist_mm); fails++; }
-            if (m.level_mm > cfg.mount_mm)                           { printf("level\n"); fails++; }
-            if (m.level_mm + m.dist_mm != cfg.mount_mm && m.level_mm != 0) { printf("sum\n"); fails++; }
-        } else if (m.dist_mm || m.level_mm) { printf("err mit Wert\n"); fails++; }
+        } else if (m.dist_mm) { printf("err mit Wert\n"); fails++; }
 
         char buf[32];
         int len = level_format(buf, &m, temp);
@@ -55,8 +53,8 @@ int main(void)
     uint32_t sent = 0, now = 0xFFF00000u;                /* Ueberlauf mittendrin */
     uint32_t last_sent = now, max_gap = 0;
     for (int i = 0; i < 86400; i++, now += 10000u) {
-        level_meas_t m = { 1200, (uint16_t)(1800 + (i / 500) % 40), ST_OK, 9 };
-        if (rnd() % 50 == 0) m = (level_meas_t){ 0, 0, ST_NO_ECHO, 0 };
+        level_meas_t m = { (uint16_t)(1200 + (i / 500) % 40), ST_OK, 9 };
+        if (rnd() % 50 == 0) m = (level_meas_t){ 0, ST_NO_ECHO, 0 };
         if (report_should_send(&rs, &m, now, 10, 300000u, 3)) {
             if (now - last_sent > max_gap && sent) max_gap = now - last_sent;
             last_sent = now; sent++;
